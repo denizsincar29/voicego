@@ -1,0 +1,36 @@
+name: Windows preview
+on:
+  push:
+    branches: [windows-port]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+      - name: Build Windows preview
+        shell: pwsh
+        run: |
+          $dist = Join-Path $env:LOCALAPPDATA 'voicego-preview-ci'
+          ./scripts/windows/build-preview.ps1 -Destination $dist
+          "VOICEGO_PREVIEW_DIST=$dist" >> $env:GITHUB_ENV
+      - name: Windows platform unit tests
+        shell: pwsh
+        run: go test ./internal/winplatform ./internal/ssipclient -run "TestExclusiveLock|TestTCPSpeaker"
+      - name: Windows SSIP smoke test (null sink)
+        shell: pwsh
+        run: ./scripts/windows/smoke-preview.ps1 -Directory $env:VOICEGO_PREVIEW_DIST
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voicego-windows-amd64-preview
+          path: ${{ env.VOICEGO_PREVIEW_DIST }}
+          if-no-files-found: warn

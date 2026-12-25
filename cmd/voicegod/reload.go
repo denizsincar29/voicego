@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"voicego/internal/config"
@@ -131,7 +130,7 @@ func (w *reloadWorker) Start(parent context.Context) func() {
 	w.sigCh = make(chan os.Signal, 1)
 	w.done = make(chan struct{})
 	w.relayDone = make(chan struct{})
-	signal.Notify(w.sigCh, syscall.SIGHUP)
+	notifyReloadSignal(w.sigCh)
 
 	go func() {
 		defer close(w.relayDone)

@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 )
 
 // ConfigStaging owns a unique 0700 directory under the configured work dir
@@ -78,26 +77,6 @@ func ResolveWorkDir(workDir string) (string, error) {
 		return filepath.Join(filepath.Clean(home), ".local", "state", "voicego", "tmp"), nil
 	}
 	return filepath.Join(os.TempDir(), fmt.Sprintf("voicego-%d", os.Geteuid()), "tmp"), nil
-}
-
-func checkPrivateDir(dir string) error {
-	fi, err := os.Lstat(dir)
-	if err != nil {
-		return fmt.Errorf("stat staging dir %s: %w", dir, err)
-	}
-	if !fi.IsDir() {
-		return fmt.Errorf("staging dir %s is not a directory", dir)
-	}
-	if fi.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("staging dir %s is a symlink", dir)
-	}
-	if fi.Mode().Perm()&0o022 != 0 {
-		return fmt.Errorf("staging dir %s is group/world writable (mode %04o)", dir, fi.Mode().Perm())
-	}
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Geteuid() {
-		return fmt.Errorf("staging dir %s is not owned by the current user", dir)
-	}
-	return nil
 }
 
 // Dir returns the staging directory path (empty after Close).

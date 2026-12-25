@@ -53,6 +53,7 @@ var (
 // or widen the read-only Client allowlist.
 type Speaker struct {
 	SocketPath     string
+	TCPAddress     string
 	DialTimeout    time.Duration
 	CommandTimeout time.Duration
 }
@@ -64,6 +65,11 @@ func NewSpeaker(socketPath string) *Speaker {
 		DialTimeout:    DefaultDialTimeout,
 		CommandTimeout: DefaultCommandTimeout,
 	}
+}
+
+// NewTCPSpeaker uses the same SSIP protocol over loopback TCP.
+func NewTCPSpeaker(address string) *Speaker {
+	return &Speaker{TCPAddress: address, DialTimeout: DefaultDialTimeout, CommandTimeout: DefaultCommandTimeout}
 }
 
 // Request describes one utterance and the session settings to apply before it.
@@ -212,8 +218,16 @@ func (s *Speaker) Speak(ctx context.Context, req Request) (*Result, error) {
 	if err := ValidateRequest(&req); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(s.SocketPath) == "" {
-		return nil, errOf(ErrUnavailable, "", "no UNIX socket configured", nil)
+	network, address := "unix", s.SocketPath
+	if s.TCPAddress != "" {
+		network, address = "tcp", s.TCPAddress
+		host, _, err := net.SplitHostPort(address)
+		if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
+			return nil, errOf(ErrInvalid, "dial", "TCP speaker requires a numeric loopback address", nil)
+		}
+	}
+	if strings.TrimSpace(address) == "" {
+		return nil, errOf(ErrUnavailable, "", "no SSIP endpoint configured", nil)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, contextFailure(ctx, "connect", err)
@@ -229,15 +243,15 @@ func (s *Speaker) Speak(ctx context.Context, req Request) (*Result, error) {
 	d := net.Dialer{Timeout: dialTimeout}
 	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
-	conn, err := d.DialContext(dialCtx, "unix", s.SocketPath)
+	conn, err := d.DialContext(dialCtx, network, address)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(dialCtx.Err(), context.DeadlineExceeded) {
-			return nil, errOf(ErrTimeout, "dial", "connecting to "+s.SocketPath, err)
+			return nil, errOf(ErrTimeout, "dial", "connecting to "+address, err)
 		}
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return nil, errOf(ErrOperational, "dial", "canceled", err)
 		}
-		return nil, errOf(ErrUnavailable, "dial", "connecting to "+s.SocketPath, err)
+		return nil, errOf(ErrUnavailable, "dial", "connecting to "+address, err)
 	}
 	defer conn.Close()
 

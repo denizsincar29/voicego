@@ -34,6 +34,7 @@ type launcherRunner struct {
 	relayLog   *slog.Logger
 	relayDone  chan struct{}
 	pipesClose bool
+	job        processJob
 }
 
 var _ runner.Runner = (*launcherRunner)(nil)
@@ -99,6 +100,13 @@ func (r *launcherRunner) Start(ctx context.Context) error {
 	var startErr error
 	runErr := r.launcher.run(ctx, func() {
 		startErr = r.start(r.cmd)
+		if startErr == nil && r.cmd.Process != nil {
+			r.job, startErr = attachProcessJob(r.cmd.Process.Pid)
+			if startErr != nil {
+				_ = r.cmd.Process.Kill()
+				_ = r.cmd.Wait()
+			}
+		}
 		if startErr == nil && r.cmd.Process != nil && r.onStarted != nil {
 			r.onStarted(r.cmd.Process.Pid)
 		}
@@ -132,6 +140,7 @@ func (r *launcherRunner) Start(ctx context.Context) error {
 
 func (r *launcherRunner) Wait(_ context.Context) error {
 	err := r.cmd.Wait()
+	r.job.close()
 	// Give the stderr relay a bounded moment to consume EOF and flush the
 	// final partial line before the caller observes process exit. Bounded so
 	// a descendant that inherited the stderr pipe can never wedge Wait.

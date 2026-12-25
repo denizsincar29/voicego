@@ -3,6 +3,7 @@ package enginehost
 import (
 	"log/slog"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -335,7 +336,7 @@ func (c Config) clientConfigFor(
 	}
 
 	var usc *plugin.UnixSocketConfig
-	if runtimePluginDir != "" {
+	if runtimePluginDir != "" && runtime.GOOS != "windows" {
 		usc = &plugin.UnixSocketConfig{TempDir: runtimePluginDir}
 	}
 
@@ -345,6 +346,7 @@ func (c Config) clientConfigFor(
 		AllowedProtocols: []plugin.Protocol{plugin.ProtocolGRPC},
 		Logger:           hclogFromSlog(relayLog),
 		StartTimeout:     c.HandshakeTimeout,
+		AutoMTLS:         runtime.GOOS == "windows",
 		Managed:          false, // the supervisor owns Kill() explicitly (§3 step 4)
 		SkipHostEnv:      true,  // cmd.Env already carries the sanitized host env
 		UnixSocketConfig: usc,

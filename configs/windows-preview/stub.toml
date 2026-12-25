@@ -1,0 +1,5 @@
+# No TTS model required. This emits a quiet test tone, not speech.
+mode = "tone"
+sample_rate = 24000
+format = "s16le"
+min_duration = "500ms"

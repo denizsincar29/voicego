@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 // Paths is the runtime-relevant subset of voicego's XDG paths. It mirrors the
@@ -102,35 +101,6 @@ func RuntimeFilePath(dir string) string {
 // the final path is a real directory owned by the effective uid, tightening an
 // existing directory to 0700. Symlinks / non-directories / foreign owners are
 // rejected so status files and reload verification cannot be redirected.
-func EnsureRuntimeDir(dir string) error {
-	if dir == "" {
-		return fmt.Errorf("runtime: empty runtime dir")
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("runtime: create runtime dir %s: %w", dir, err)
-	}
-	fi, err := os.Lstat(dir)
-	if err != nil {
-		return fmt.Errorf("runtime: stat runtime dir %s: %w", dir, err)
-	}
-	if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
-		return fmt.Errorf("runtime: %s is not a real directory", dir)
-	}
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	if !ok {
-		return fmt.Errorf("runtime: stat runtime dir %s: missing uid", dir)
-	}
-	if int(st.Uid) != os.Geteuid() {
-		return fmt.Errorf("runtime: runtime dir %s owned by uid %d, want %d", dir, st.Uid, os.Geteuid())
-	}
-	if fi.Mode().Perm() != 0o700 {
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return fmt.Errorf("runtime: chmod runtime dir %s 0700: %w", dir, err)
-		}
-	}
-	return nil
-}
-
 // ResolveRuntimeDir determines and securely creates the daemon runtime
 // directory from the process environment.
 func ResolveRuntimeDir() (string, error) {

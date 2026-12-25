@@ -449,7 +449,7 @@ func startSIGHUPHandler(ctx context.Context, logger *slog.Logger, reload func())
 	}
 	hupCtx, cancel := context.WithCancel(ctx)
 	hupCh := make(chan os.Signal, 1)
-	signal.Notify(hupCh, syscall.SIGHUP)
+	notifyReloadSignal(hupCh)
 	go func() {
 		defer signal.Stop(hupCh)
 		for {
@@ -1291,6 +1291,12 @@ func cleanupSupervisorBounded(grace time.Duration, sup *enginehost.Supervisor, l
 // home is also probed; the first existing file wins. With neither
 // present the operator must pass -config explicitly.
 func defaultConfigPath() string {
+	if runtime.GOOS == "windows" {
+		if dir := os.Getenv("APPDATA"); filepath.IsAbs(dir) {
+			return filepath.Join(dir, "voicego", "voicego.toml")
+		}
+		return "voicego.toml"
+	}
 	const sysPath = "/etc/voicego/voicego.toml"
 	xdg := os.Getenv("XDG_CONFIG_HOME")
 	if xdg == "" {
@@ -1336,7 +1342,7 @@ func defaultConfigPath() string {
 // otherwise stack up if the operator spams the signal).
 func installPprofOnSIGUSR2(ctx context.Context, logger *slog.Logger, disp *dispatch.Dispatcher, sup *enginehost.Supervisor) {
 	c := make(chan os.Signal, 1)
-	signal.Notify(c, syscall.SIGUSR2)
+	notifyProfileSignal(c)
 
 	// Use a 1-capacity channel as a non-blocking mutex so we can drop
 	// concurrent SIGUSR2 deliveries without blocking the relay (a 30s CPU
@@ -1520,28 +1526,6 @@ func stateProfilesDir() (string, bool) {
 // ensurePrivateDir creates dir (0700), rejecting symlinks/non-directories and
 // directories owned by another uid, and tightening an existing owned
 // directory to 0700.
-func ensurePrivateDir(dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	fi, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-	if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
-		return fmt.Errorf("%s: not a real directory", dir)
-	}
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) != os.Getuid() {
-		return fmt.Errorf("%s: owned by uid %d, want %d", dir, st.Uid, os.Getuid())
-	}
-	if fi.Mode().Perm() != 0o700 {
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // openPprofFile creates the target file with O_EXCL+0600 so a symlink planted
 // at the predictable /tmp path cannot redirect the write. The path includes a
 // unix-epoch-second timestamp, so collisions inside one second are rejected

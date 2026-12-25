@@ -1,6 +1,7 @@
 package enginehost
 
 import (
+	"runtime"
 	"strings"
 
 	enginev1 "voicego/pkg/api/engine/v1"
@@ -56,6 +57,9 @@ var strippedEnvKeys = map[string]bool{
 }
 
 func isStrippedEnvKey(key string) bool {
+	if runtime.GOOS == "windows" {
+		key = strings.ToUpper(key)
+	}
 	if strippedEnvKeys[key] {
 		return true
 	}

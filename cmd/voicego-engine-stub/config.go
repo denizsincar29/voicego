@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -20,6 +21,9 @@ import (
 // not named with the prefix (e.g. a bare `go run`).
 func defaultEngineName() string {
 	base := filepath.Base(os.Args[0])
+	if runtime.GOOS == "windows" && strings.EqualFold(filepath.Ext(base), ".exe") {
+		base = base[:len(base)-4]
+	}
 	if n, ok := strings.CutPrefix(base, "voicego-engine-"); ok && n != "" {
 		return n
 	}
@@ -37,6 +41,7 @@ func defaultEngineName() string {
 type Config struct {
 	// Mode selects the behaviour (SPEC_V2 §11). Default "silence".
 	//   silence        — stream silence PCM sized from len(text) (default).
+	//   tone           — quiet 440 Hz test signal, not speech.
 	//   crash_on_synth — os.Exit on the Nth Synthesize (CrashOnSynthN) → CRASHED.
 	//   crash_on_init  — panic during config-read/GetInfo → HANDSHAKING fail.
 	//   slow_synth     — delay the first chunk by FirstChunkDelay.

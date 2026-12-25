@@ -27,7 +27,6 @@ import (
 	"os"
 	"strconv"
 	"sync"
-	"syscall"
 )
 
 // Writer is a concurrency-safe rotating file writer implementing io.Writer.
@@ -88,7 +87,7 @@ func openRegularAppend(path string) (*os.File, int64, error) {
 		return nil, 0, fmt.Errorf("logfile: stat %s: %w", path, err)
 	}
 
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
+	f, err := openNoFollowAppend(path)
 	if err != nil {
 		return nil, 0, fmt.Errorf("logfile: open %s: %w", path, err)
 	}

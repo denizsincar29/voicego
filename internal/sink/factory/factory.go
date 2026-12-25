@@ -49,6 +49,9 @@ func New(name string, logger *slog.Logger) (apisink.Plugin, error) {
 	case "pipewire":
 		return pipewire.NewAPIPlugin(logger), nil
 	default:
+		if p := platformSink(name); p != nil {
+			return p, nil
+		}
 		return nil, fmt.Errorf("sink/factory: unknown sink %q (known: %v)", name, Names())
 	}
 }
@@ -57,6 +60,7 @@ func New(name string, logger *slog.Logger) (apisink.Plugin, error) {
 // logs and error messages.
 func Names() []string {
 	out := []string{"alsa", "jack2", "null", "pipewire"}
+	out = append(out, platformNames()...)
 	sort.Strings(out)
 	return out
 }

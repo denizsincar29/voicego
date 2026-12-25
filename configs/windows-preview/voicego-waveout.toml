@@ -1,0 +1,31 @@
+# Set VOICEGO_PREVIEW_ROOT to the absolute package directory before running.
+[server]
+log_level = "info"
+sink_prewarm = false
+
+[transports.unix]
+enabled = false
+[transports.tcp]
+enabled = true
+host = "127.0.0.1"
+port = 6560
+plain_allowed = "loopback_only"
+
+[defaults]
+engine = "stub"
+language = "en-US"
+voice = "stub-en-us"
+output_module = "waveout"
+
+[engines]
+plugin_dir = "$VOICEGO_PREVIEW_ROOT/plugins"
+
+[[engines.engine]]
+name = "stub"
+enabled = true
+load = "eager"
+validate = "strict"
+config = "$VOICEGO_PREVIEW_ROOT/stub.toml"
+
+[[include.output]]
+path = "$VOICEGO_PREVIEW_ROOT/waveout.toml"

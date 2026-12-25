@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"log/slog"
+	"math"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -193,6 +195,21 @@ func (e *stubEngine) streamSilence(ctx context.Context, req *enginev1.SynthReque
 				}
 			}
 			marks = marks[1:]
+		}
+		if e.cfg.mode == "tone" {
+			// Low-amplitude signal for testing the audio path; preserve phase across blocks.
+			offset := int64(elapsed) * int64(e.cfg.sampleRate) / int64(time.Second)
+			for frame := 0; frame < blockFrames; frame++ {
+				value := 0.08 * math.Sin(2*math.Pi*440*float64(offset+int64(frame))/float64(e.cfg.sampleRate))
+				for ch := 0; ch < int(e.cfg.channels); ch++ {
+					i := frame*frameBytes + ch*bytesPerSample
+					if bytesPerSample == 2 {
+						binary.LittleEndian.PutUint16(silence[i:], uint16(int16(value*32767)))
+					} else {
+						binary.LittleEndian.PutUint32(silence[i:], math.Float32bits(float32(value)))
+					}
+				}
+			}
 		}
 		if err := sink.WritePCM(silence, e.cfg.sampleRate, e.cfg.channels, e.cfg.format); err != nil {
 			return err

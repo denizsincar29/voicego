@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"voicego/internal/safego"
@@ -222,12 +221,7 @@ func binaryStatIdentity(path string) string {
 		}
 		return "missing:stat-error"
 	}
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	if !ok {
-		return fmt.Sprintf("size=%d mtime_ns=%d", fi.Size(), fi.ModTime().UnixNano())
-	}
-	return fmt.Sprintf("dev=%d ino=%d size=%d mtime_ns=%d",
-		uint64(st.Dev), st.Ino, fi.Size(), fi.ModTime().UnixNano())
+	return statIdentity(fi)
 }
 
 func desiredLoadString(l Load) string {
@@ -607,7 +601,7 @@ func validateEngineBinary(d DesiredEngine) error {
 	if !fi.Mode().IsRegular() {
 		return fmt.Errorf("binary %q for engine %q is not a regular file", path, d.Name)
 	}
-	if fi.Mode().Perm()&0o111 == 0 {
+	if !executableFile(path, fi) {
 		return fmt.Errorf("binary %q for engine %q is not executable", path, d.Name)
 	}
 	return nil
@@ -677,8 +671,7 @@ func (s *Supervisor) newStagedGeneration(d DesiredEngine) (*enginePlugin, error)
 }
 
 func writeStagedConfig(path string, data []byte) error {
-	f, err := os.OpenFile(path,
-		os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
+	f, err := openStagedConfig(path)
 	if err != nil {
 		return err
 	}
